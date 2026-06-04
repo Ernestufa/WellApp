@@ -1,0 +1,13 @@
+{
+  "run_id": "aab5bfbc",
+  "timestamp": "2026-05-29T07:54:46.895749",
+  "s": 10,
+  "gamma": 0.3,
+  "seed": null,
+  "max_iter": 200,
+  "min_iter": 30,
+  "result_file": "results\\aab5bfbc_result.json",
+  "F_star": 537.13784,
+  "iterations": 41,
+  "stop_reason": "ПКОВ_H1"
+}

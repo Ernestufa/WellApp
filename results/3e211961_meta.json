@@ -1,0 +1,13 @@
+{
+  "run_id": "3e211961",
+  "timestamp": "2026-05-29T07:57:26.337426",
+  "s": 10,
+  "gamma": 0.4,
+  "seed": null,
+  "max_iter": 200,
+  "min_iter": 30,
+  "result_file": "results\\3e211961_result.json",
+  "F_star": 457.351432,
+  "iterations": 99,
+  "stop_reason": "ПКОВ_H1"
+}

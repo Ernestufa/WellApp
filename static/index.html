@@ -1,0 +1,1415 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Оптимальное размещение скважин · Метод оптимизации</title>
+<style>
+/* ─── RESET & BASE ──────────────────────────────────────────── */
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+:root {
+  --bg:        #f0f4f8;
+  --surface:   #ffffff;
+  --border:    #d1dbe8;
+  --accent:    #1d4ed8;
+  --accent2:   #2563eb;
+  --accent-lt: #eff6ff;
+  --heading:   #1e3a6e;
+  --text:      #1a202c;
+  --muted:     #64748b;
+  --success:   #16a34a;
+  --warn:      #d97706;
+  --danger:    #dc2626;
+  --purple:    #7c3aed;
+  --shadow:    0 2px 8px rgba(30,58,110,.10);
+  --shadow-md: 0 4px 16px rgba(30,58,110,.14);
+  --radius:    10px;
+  --font-head: 'Segoe UI', 'Helvetica Neue', sans-serif;
+  --font-body: 'Segoe UI', 'Helvetica Neue', sans-serif;
+  --font-mono: 'Fira Code', 'Courier New', monospace;
+}
+body {
+  background: var(--bg);
+  font-family: var(--font-body);
+  color: var(--text);
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+/* ─── TOP BAR ───────────────────────────────────────────────── */
+.topbar {
+  background: var(--heading);
+  color: #fff;
+  padding: 0 24px;
+  height: 52px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  box-shadow: 0 2px 8px rgba(0,0,0,.18);
+  flex-shrink: 0;
+}
+.topbar-icon { font-size: 22px; }
+.topbar-title { font-size: 17px; font-weight: 700; letter-spacing: -.2px; flex-shrink: 1; min-width: 0; }
+
+/* ─── MAIN 4-COLUMN GRID ────────────────────────────────────── */
+.workspace {
+  display: grid;
+  grid-template-columns: 270px 1fr 270px 270px;
+  gap: 12px;
+  padding: 14px;
+  flex: 1;
+  min-height: 0;
+  align-items: start;
+}
+
+/* ─── PANEL CARD ────────────────────────────────────────────── */
+.card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  overflow: hidden;
+}
+.card-header {
+  background: var(--accent-lt);
+  border-bottom: 2px solid var(--accent);
+  padding: 11px 16px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.card-title {
+  font-family: var(--font-head);
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--heading);
+  letter-spacing: .1px;
+}
+.card-icon { font-size: 16px; }
+.card-body { padding: 14px 16px; }
+
+/* ─── SECTION INSIDE CARD ───────────────────────────────────── */
+.section-label {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--accent);
+  text-transform: uppercase;
+  letter-spacing: .7px;
+  margin-bottom: 8px;
+  padding-bottom: 4px;
+  border-bottom: 1px solid var(--border);
+}
+.section-gap { margin-top: 16px; }
+
+/* ─── FILE UPLOAD ───────────────────────────────────────────── */
+.upload-zone {
+  border: 2px dashed var(--border);
+  border-radius: 8px;
+  padding: 16px 12px;
+  text-align: center;
+  cursor: pointer;
+  transition: border-color .2s, background .2s;
+  position: relative;
+}
+.upload-zone:hover, .upload-zone.drag-over {
+  border-color: var(--accent);
+  background: var(--accent-lt);
+}
+.upload-zone input[type=file] {
+  position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; height: 100%;
+}
+.upload-icon { font-size: 26px; margin-bottom: 6px; }
+.upload-hint { font-size: 11px; color: var(--muted); margin-top: 4px; }
+.upload-badge {
+  display: inline-block;
+  background: var(--accent-lt);
+  color: var(--accent);
+  border: 1px solid #bfdbfe;
+  border-radius: 4px;
+  font-size: 10px;
+  font-weight: 700;
+  padding: 1px 6px;
+  margin: 0 2px;
+}
+
+/* ─── FILE LIST ─────────────────────────────────────────────── */
+.file-list {
+  margin-top: 8px;
+  max-height: 88px;
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 2px 4px;
+  background: var(--bg);
+}
+.file-list:empty { display: none; }
+.file-list::-webkit-scrollbar { width: 4px; }
+.file-list::-webkit-scrollbar-track { background: transparent; }
+.file-list::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+.file-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 0;
+  border-bottom: 1px solid var(--bg);
+  font-size: 11px;
+  color: var(--text);
+}
+.file-item-icon { font-size: 13px; width: 18px; text-align: center; }
+.file-item-name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.file-item-ok   { color: var(--success); font-size: 11px; font-weight: 700; }
+.file-item-err  { color: var(--danger);  font-size: 11px; font-weight: 700; }
+
+/* ─── VALIDATION STATUS ─────────────────────────────────────── */
+.validation-box {
+  margin-top: 8px;
+  border-radius: 6px;
+  padding: 8px 10px;
+  font-size: 11px;
+  display: none;
+}
+.validation-ok   { background: #f0fdf4; border: 1px solid #86efac; color: #166534; }
+.validation-err  { background: #fef2f2; border: 1px solid #fca5a5; color: #991b1b; }
+.validation-warn { background: #fffbeb; border: 1px solid #fcd34d; color: #92400e; }
+
+/* ─── UPLOAD BUTTON ─────────────────────────────────────────── */
+.btn {
+  display: flex; align-items: center; justify-content: center; gap: 6px;
+  width: 100%; padding: 9px 14px;
+  font-family: var(--font-head); font-size: 13px; font-weight: 700;
+  border: none; border-radius: 7px; cursor: pointer;
+  transition: background .15s, transform .1s, box-shadow .15s;
+  margin-top: 10px;
+  letter-spacing: .1px;
+}
+.btn:active { transform: translateY(1px); }
+.btn:disabled { opacity: .45; cursor: not-allowed; }
+.btn-primary { background: var(--accent); color: #fff; box-shadow: 0 2px 8px rgba(29,78,216,.3); }
+.btn-primary:hover:not(:disabled) { background: var(--accent2); box-shadow: 0 4px 12px rgba(29,78,216,.4); }
+.btn-success { background: #15803d; color: #fff; box-shadow: 0 2px 8px rgba(21,128,61,.3); }
+.btn-success:hover:not(:disabled) { background: #16a34a; }
+.btn-sm { padding: 6px 12px; font-size: 11px; margin-top: 6px; }
+
+/* ─── PARAMS FORM ───────────────────────────────────────────── */
+.param-row {
+  display: flex; align-items: center;
+  gap: 10px; margin-bottom: 10px;
+}
+.param-label {
+  font-size: 12px; font-weight: 600; color: var(--heading);
+  min-width: 80px;
+}
+.param-input {
+  flex: 1;
+  min-width: 0;
+  max-width: 120px;
+  padding: 6px 10px;
+  font-size: 13px;
+  font-family: var(--font-mono);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--text);
+  transition: border-color .15s;
+}
+.param-input:focus { outline: none; border-color: var(--accent); background: #fff; }
+.param-hint {
+  font-size: 10px; color: var(--muted);
+  margin-top: -6px; margin-bottom: 8px; padding-left: 90px;
+}
+
+/* ─── MAP COLUMN ────────────────────────────────────────────── */
+.map-col { display: flex; flex-direction: column; gap: 0; }
+.map-card { border-radius: var(--radius); overflow: hidden; }
+.map-header {
+  background: var(--heading);
+  color: #fff;
+  padding: 10px 16px;
+  display: flex; align-items: center; gap: 8px;
+}
+.map-header-title { font-size: 14px; font-weight: 700; }
+.map-header-sub { font-size: 10px; opacity: .65; margin-left: auto; }
+.map-body { background: #fff; padding: 12px; }
+.map-controls {
+  display: flex; gap: 12px; margin-bottom: 10px; flex-wrap: wrap;
+  align-items: center;
+}
+.checkbox-wrap {
+  display: flex; align-items: center; gap: 5px;
+  font-size: 11px; color: var(--text); cursor: pointer;
+}
+.checkbox-wrap input { accent-color: var(--accent); }
+
+.map-with-axes {
+  display: grid;
+  grid-template-columns: 46px auto;
+  grid-template-rows: auto 28px;
+}
+.axis-y {
+  grid-column: 1; grid-row: 1;
+  display: flex; flex-direction: column;
+  justify-content: space-between; align-items: flex-end;
+  padding-right: 5px;
+}
+.axis-x {
+  grid-column: 2; grid-row: 2;
+  display: flex; justify-content: space-between;
+  padding-top: 4px;
+}
+.canvas-wrapper { grid-column: 2; grid-row: 1; position: relative; }
+.axis-label { font-size: 9px; color: var(--muted); white-space: nowrap; }
+canvas { display: block; cursor: crosshair; border-radius: 4px; border: 1px solid var(--border); }
+
+/* ─── LEGEND ────────────────────────────────────────────────── */
+.legend-area {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+}
+.legend-title { font-size: 11px; font-weight: 700; color: var(--heading); margin-bottom: 8px; }
+.legend-gradient-row {
+  display: flex; align-items: center; gap: 8px; margin-bottom: 8px;
+}
+.legend-grad {
+  flex: 1; height: 12px; border-radius: 4px;
+  background: linear-gradient(to right, #0000ff, #00ffff, #00ff00, #ffff00, #ff0000);
+  border: 1px solid var(--border);
+}
+.legend-tick { font-size: 10px; color: var(--muted); font-family: var(--font-mono); }
+.legend-wells {
+  display: flex; gap: 16px; flex-wrap: wrap; margin-top: 4px;
+}
+.legend-item {
+  display: flex; align-items: center; gap: 5px;
+  font-size: 11px; color: var(--text);
+}
+.legend-dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
+.legend-star { font-size: 13px; line-height: 1; }
+
+/* ─── RIGHT PANEL ───────────────────────────────────────────── */
+.info-row {
+  display: flex; justify-content: space-between; align-items: baseline;
+  padding: 5px 0; border-bottom: 1px solid var(--bg);
+  font-size: 12px;
+}
+.info-label { color: var(--muted); }
+.info-value { font-weight: 600; color: var(--text); text-align: right; font-family: var(--font-mono); font-size: 11px; }
+.lambda-big {
+  font-size: 28px; font-weight: 800; text-align: center;
+  padding: 10px; border-radius: 8px; margin-bottom: 10px;
+  font-family: var(--font-mono); letter-spacing: -1px;
+}
+.no-hover {
+  text-align: center; color: var(--muted);
+  padding: 20px 0; font-size: 12px;
+}
+.well-name-badge {
+  text-align: center; font-size: 15px; font-weight: 700;
+  padding: 7px 10px; border-radius: 7px; margin-bottom: 10px;
+}
+
+/* ─── STAT CARDS (F*, итерации) ─────────────────────────────── */
+.stat-grid {
+  display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 12px;
+}
+.stat-card {
+  background: var(--accent-lt);
+  border: 1px solid #bfdbfe;
+  border-radius: 7px;
+  padding: 8px 10px;
+  text-align: center;
+}
+.stat-card-val {
+  font-size: 18px; font-weight: 800; color: var(--accent);
+  font-family: var(--font-head); line-height: 1.1;
+}
+.stat-card-lbl { font-size: 9px; color: var(--muted); text-transform: uppercase; letter-spacing: .5px; margin-top: 2px; }
+.stat-card-wide { grid-column: 1 / -1; }
+
+/* ─── REC WELLS LIST ────────────────────────────────────────── */
+.rec-list { display: flex; flex-direction: column; gap: 5px; }
+.rec-item {
+  background: #f8faff;
+  border: 1px solid #bfdbfe;
+  border-radius: 6px;
+  padding: 6px 9px;
+  cursor: pointer;
+  transition: background .12s, border-color .12s;
+}
+.rec-item:hover { background: var(--accent-lt); border-color: var(--accent); }
+.rec-item.active { background: var(--accent-lt); border-color: var(--accent); }
+.rec-item-top {
+  display: flex; justify-content: space-between; align-items: center;
+}
+.rec-rank { font-size: 12px; font-weight: 700; color: var(--accent); }
+.rec-lam { font-size: 13px; font-weight: 800; font-family: var(--font-mono); }
+.rec-coords { font-size: 10px; color: var(--muted); margin-top: 2px; }
+.rec-zone { font-size: 10px; color: var(--muted); margin-top: 1px; }
+
+/* ─── PROGRESS / LOG ────────────────────────────────────────── */
+.progress-bar-wrap {
+  height: 6px; background: var(--border); border-radius: 3px; overflow: hidden; margin: 8px 0;
+}
+.progress-bar {
+  height: 100%; border-radius: 3px;
+  background: linear-gradient(90deg, var(--accent), #7c3aed);
+  transition: width .4s;
+}
+.log-box {
+  background: #f8faff;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 8px;
+  font-size: 10px;
+  font-family: var(--font-mono);
+  color: var(--text);
+  max-height: 90px;
+  overflow-y: auto;
+  line-height: 1.5;
+}
+.log-line-iter { color: var(--success); }
+.log-line-done { color: var(--accent); font-weight: 700; }
+.log-line-err  { color: var(--danger); }
+
+/* ─── TABS ──────────────────────────────────────────────────── */
+.tabs { display: flex; gap: 4px; margin-bottom: 10px; }
+.tab {
+  flex: 1; padding: 5px 4px;
+  font-size: 11px; font-weight: 600; font-family: var(--font-head);
+  border: 1px solid var(--border); border-radius: 5px;
+  background: var(--bg); color: var(--muted); cursor: pointer;
+  transition: all .12s;
+}
+.tab.active {
+  background: var(--accent); color: #fff; border-color: var(--accent);
+}
+
+/* ─── STATUS PILL ───────────────────────────────────────────── */
+.status-pill {
+  display: inline-flex; align-items: center; gap: 5px;
+  padding: 3px 9px; border-radius: 20px; font-size: 11px; font-weight: 600;
+}
+.status-idle    { background: #f1f5f9; color: var(--muted); }
+.status-running { background: #fef3c7; color: #b45309; }
+.status-ok      { background: #f0fdf4; color: #166534; }
+.status-err     { background: #fef2f2; color: #991b1b; }
+.status-dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+.status-running .status-dot { animation: pulse 1s infinite; }
+@keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.3} }
+
+/* ─── CORRIDOR ──────────────────────────────────────────────── */
+.corridor-bar {
+  height: 18px; border-radius: 4px;
+  background: linear-gradient(90deg, #86efac 0%, #fbbf24 50%, #f87171 100%);
+  position: relative; margin: 6px 0 2px;
+}
+.corridor-marker {
+  position: absolute; top: -3px; bottom: -3px;
+  width: 3px; border-radius: 2px; background: var(--accent);
+  transform: translateX(-50%);
+}
+.corridor-labels {
+  display: flex; justify-content: space-between;
+  font-size: 9px; color: var(--muted); font-family: var(--font-mono);
+}
+
+/* ─── SCROLLABLE PANELS ─────────────────────────────────────── */
+.scroll-body { max-height: calc(100vh - 120px); overflow-y: auto; padding: 14px 16px; }
+.scroll-body::-webkit-scrollbar { width: 5px; }
+.scroll-body::-webkit-scrollbar-track { background: var(--bg); }
+.scroll-body::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+</style>
+</head>
+
+<body>
+<!-- ─── TOP BAR ──────────────────────────────────────────────── -->
+<div class="topbar">
+  <img src="/images/icon.png" alt="" style="height:28px;width:28px;object-fit:contain;flex-shrink:0;">
+  <span class="topbar-title" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;">Оптимальное размещение скважин</span>
+  <span style="margin-left:auto;" id="topStatus">
+    <span class="status-pill status-idle"><span class="status-dot"></span> Ожидание</span>
+  </span>
+</div>
+
+<!-- ─── WORKSPACE ────────────────────────────────────────────── -->
+<div class="workspace">
+
+<!-- ══════════════════════════════════════════════════════════════
+     ЛЕВАЯ КОЛОНКА: Загрузка данных + Параметры
+═══════════════════════════════════════════════════════════════ -->
+<div style="display:flex;flex-direction:column;gap:12px;">
+
+  <!-- Загрузка файлов -->
+  <div class="card">
+    <div class="card-header">
+      <span class="card-icon">📂</span>
+      <span class="card-title">Загрузка данных</span>
+    </div>
+    <div class="scroll-body">
+      <p class="section-label">LAS-файлы каротажа</p>
+      <div class="upload-zone" id="lasZone">
+        <input type="file" id="lasInput" multiple accept=".las,.LAS"
+               onchange="handleLasSelect(this.files)">
+        <div class="upload-icon">📄</div>
+        <div style="font-size:13px;font-weight:600;color:var(--heading);">
+          Выбрать LAS-файлы
+        </div>
+        <div class="upload-hint">
+          Формат <span class="upload-badge">.las</span> · несколько файлов
+        </div>
+      </div>
+      <div class="validation-box" id="lasValidation"></div>
+      <div class="file-list" id="lasList"></div>
+
+      <div class="section-gap"></div>
+      <p class="section-label">PRN-файл координат устьев</p>
+      <div class="upload-zone" id="prnZone">
+        <input type="file" id="prnInput" accept=".prn,.PRN,.csv,.CSV"
+               onchange="handlePrnSelect(this.files)">
+        <div class="upload-icon">📍</div>
+        <div style="font-size:13px;font-weight:600;color:var(--heading);">
+          Выбрать PRN / CSV
+        </div>
+        <div class="upload-hint">
+          Формат <span class="upload-badge">.prn</span> или <span class="upload-badge">.csv</span>
+        </div>
+      </div>
+      <div class="validation-box" id="prnValidation"></div>
+      <div class="file-list" id="prnList"></div>
+
+      <button class="btn btn-primary" id="btnUpload" onclick="uploadFiles()" disabled>
+        ↑ Загрузить файлы на сервер
+      </button>
+    </div>
+  </div>
+
+  <!-- Параметры -->
+  <div class="card">
+    <div class="card-header">
+      <span class="card-icon">⚙️</span>
+      <span class="card-title">Параметры оптимизации</span>
+    </div>
+    <div class="card-body">
+      <div class="param-row">
+        <span class="param-label">Скважин s</span>
+        <input type="number" class="param-input" id="paramS"
+               value="12" min="1" max="100" step="1">
+      </div>
+      <p class="param-hint">Число добывающих скважин для расстановки</p>
+
+      <div class="param-row">
+        <span class="param-label">Параметр &gamma;</span>
+        <input type="number" class="param-input" id="paramGamma"
+               value="0.35" min="0.05" max="0.95" step="0.05">
+      </div>
+      <p class="param-hint">Баланс охват / запасы · карбонат: 0.2–0.4</p>
+
+      <div class="param-row">
+        <span class="param-label">min_iter</span>
+        <input type="number" class="param-input" id="paramMinIter"
+               value="30" min="5" max="500" step="5">
+      </div>
+      <p class="param-hint">Минимум итераций до срабатывания ПКОВ</p>
+
+      <button class="btn btn-success" id="btnRun"
+              onclick="startOptimize()" disabled>
+        ▶ Расставить скважины
+      </button>
+    </div>
+  </div>
+
+</div><!-- end left col -->
+
+
+<!-- ══════════════════════════════════════════════════════════════
+     ЦЕНТРАЛЬНАЯ КОЛОНКА: Карта
+═══════════════════════════════════════════════════════════════ -->
+<div class="map-col">
+  <div class="card map-card">
+    <div class="map-header">
+      <span style="font-size:16px;">🗺</span>
+      <span class="map-header-title">Карта λ-поля залежи</span>
+      <span class="map-header-sub" id="mapSubtitle">данные не загружены</span>
+    </div>
+    <div class="map-body">
+      <!-- Чекбоксы управления -->
+      <div class="map-controls">
+        <label class="checkbox-wrap">
+          <input type="checkbox" id="cbLabels" checked> Подписи скважин
+        </label>
+        <label class="checkbox-wrap">
+          <input type="checkbox" id="cbRec" checked> Рекомендуемые
+        </label>
+      </div>
+      <!-- Канвас с осями -->
+      <div class="map-with-axes" id="mapAxesWrapper">
+        <div class="axis-y" id="axisY" style="visibility:hidden;"></div>
+        <div class="canvas-wrapper" id="canvasWrapper">
+          <canvas id="mainCanvas"></canvas>
+        </div>
+        <div style="grid-column:1;grid-row:2;"></div>
+        <div class="axis-x" id="axisX" style="visibility:hidden;"></div>
+      </div>
+      <!-- Ось X название -->
+      <div style="text-align:center;font-size:10px;color:var(--muted);margin-top:2px;padding-left:46px;">
+        X, Easting (км)
+      </div>
+      <!-- Легенда -->
+      <div class="legend-area">
+        <div class="legend-title">Легенда</div>
+        <div class="legend-gradient-row">
+          <span class="legend-tick">λ=0</span>
+          <div class="legend-grad" style="max-width:200px;flex:0 0 200px;"></div>
+          <span class="legend-tick">λ=1</span>
+        </div>
+        <div class="legend-wells">
+          <div class="legend-item">
+            <span class="legend-dot" style="background:#ef4444;"></span>SO &gt; 0.7
+          </div>
+          <div class="legend-item">
+            <span class="legend-dot" style="background:#f59e0b;"></span>SO 0.4–0.7
+          </div>
+          <div class="legend-item">
+            <span class="legend-dot" style="background:#9ca3af;"></span>SO &lt; 0.4
+          </div>
+          <div class="legend-item">
+            <span class="legend-star" style="color:#7c3aed;">★</span>Рекомендуемые
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div><!-- end center col -->
+
+
+<!-- ══════════════════════════════════════════════════════════════
+     3-Я КОЛОНКА: Рекомендуемые скважины
+═══════════════════════════════════════════════════════════════ -->
+<div style="display:flex;flex-direction:column;gap:0;">
+  <div class="card" style="height:100%;">
+    <div class="card-header">
+      <span class="card-icon">★</span>
+      <span class="card-title">Рекомендуемые скважины</span>
+    </div>
+    <div id="recPanel" style="overflow-y:auto;padding:10px 12px;
+         max-height:calc(100vh - 200px);
+         scrollbar-width:thin;scrollbar-color:var(--border) transparent;">
+      <div class="no-hover" style="padding:14px 0;">—</div>
+    </div>
+  </div>
+</div><!-- end rec col -->
+
+
+<!-- ══════════════════════════════════════════════════════════════
+     4-Я КОЛОНКА: Статистика + Наведение
+═══════════════════════════════════════════════════════════════ -->
+<div style="display:flex;flex-direction:column;gap:12px;">
+
+  <!-- Информация при наведении -->
+  <div class="card">
+    <div class="card-header">
+      <span class="card-icon">🖱</span>
+      <span class="card-title">Объект под курсором</span>
+    </div>
+    <div class="card-body" id="hoverPanel">
+      <div class="no-hover">Наведите курсор на карту</div>
+    </div>
+  </div>
+
+  <!-- Результаты оптимизации -->
+  <div class="card">
+    <div class="card-header">
+      <span class="card-icon">📊</span>
+      <span class="card-title">Результаты оптимизации</span>
+    </div>
+    <div class="scroll-body" id="resultsPanel">
+      <div class="no-hover" style="padding:14px 0;">Результаты появятся после расстановки скважин</div>
+    </div>
+  </div>
+
+</div><!-- end right col -->
+
+</div><!-- workspace -->
+
+<!-- ═══════════════════════════════════════════════════════════════
+     JAVASCRIPT
+═════════════════════════════════════════════════════════════════ -->
+<script>
+// ─── Глобальные переменные ────────────────────────────────────
+let D = null;               // данные карты
+let showLabels = true;
+let showRec    = true;
+let hlRec      = -1;        // подсвеченная рекомендованная скважина
+let pollTimer  = null;
+let lasFiles   = [];
+let prnFile    = null;
+let uploadDone = false;
+
+// Геометрия канваса
+let CW, CH, STEP, NX, NY, ORIG_X, ORIG_Y, GRID_W, GRID_H;
+const NTICKS = 6;
+
+// ─── БЕЗОПАСНЫЙ ВЫВОД КИРИЛЛИЦЫ ─────────────────────────────
+function encodeRus(s) {
+  if (!s) return s;
+  // Если строка содержит кириллицу — оборачиваем в span с явным charset
+  // Простой способ: заменяем кириллические символы на их коды
+  try { return decodeURIComponent(encodeURIComponent(s)); } catch(e) { return s; }
+}
+
+// ─── ЦВЕТ LAMBDA ─────────────────────────────────────────────
+function lamColor(t) {
+  t = Math.min(1, Math.max(0, t));
+  if (t < .25) { const s = t/.25; return `rgb(0,${Math.round(s*255)},255)`; }
+  if (t < .5)  { const s = (t-.25)/.25; return `rgb(0,255,${Math.round(255-s*255)})`; }
+  if (t < .75) { const s = (t-.5)/.25; return `rgb(${Math.round(s*255)},255,0)`; }
+  const s = (t-.75)/.25; return `rgb(255,${Math.round(255-s*255)},0)`;
+}
+function wellColor(so) {
+  if (so == null) return '#9ca3af';
+  return so > .7 ? '#ef4444' : so >= .4 ? '#f59e0b' : '#9ca3af';
+}
+
+// ─── ОТОБРАЖЕНИЕ СТАТУСА ──────────────────────────────────────
+function setStatus(state, text) {
+  const el = document.getElementById('topStatus');
+  const cls = { idle:'status-idle', running:'status-running', ok:'status-ok', err:'status-err' };
+  el.innerHTML = `<span class="status-pill ${cls[state]}"><span class="status-dot"></span>${text}</span>`;
+}
+
+// ─── ВАЛИДАЦИЯ ФАЙЛОВ ─────────────────────────────────────────
+function handleLasSelect(files) {
+  lasFiles = [];
+  const listEl = document.getElementById('lasList');
+  const valEl  = document.getElementById('lasValidation');
+  listEl.innerHTML = '';
+  valEl.style.display = 'none';
+
+  let ok = 0, bad = 0;
+  for (const f of files) {
+    const ext = f.name.slice(f.name.lastIndexOf('.')).toLowerCase();
+    const valid = ext === '.las';
+    if (valid) { lasFiles.push(f); ok++; }
+    else bad++;
+
+    const item = document.createElement('div');
+    item.className = 'file-item';
+    item.innerHTML = `
+      <span class="file-item-icon">${valid ? '📄' : '⛔'}</span>
+      <span class="file-item-name" title="${f.name}">${f.name}</span>
+      <span class="${valid ? 'file-item-ok' : 'file-item-err'}">${valid ? '✓' : 'Не LAS'}</span>
+    `;
+    listEl.appendChild(item);
+  }
+
+  if (bad > 0) {
+    valEl.className = 'validation-box validation-err';
+    valEl.textContent = `⛔ ${bad} файл(ов) с неверным расширением — допускается только .las`;
+    valEl.style.display = 'block';
+  } else if (ok > 0) {
+    valEl.className = 'validation-box validation-ok';
+    valEl.textContent = `✓ ${ok} LAS-файлов готово к загрузке`;
+    valEl.style.display = 'block';
+  }
+
+  document.getElementById('lasZone').style.borderColor =
+    bad > 0 ? 'var(--danger)' : ok > 0 ? 'var(--success)' : 'var(--border)';
+  checkUploadReady();
+}
+
+function handlePrnSelect(files) {
+  prnFile = null;
+  const listEl = document.getElementById('prnList');
+  const valEl  = document.getElementById('prnValidation');
+  listEl.innerHTML = '';
+  valEl.style.display = 'none';
+
+  if (!files.length) return;
+  const f = files[0];
+  const ext = f.name.slice(f.name.lastIndexOf('.')).toLowerCase();
+  const valid = ['.prn', '.csv'].includes(ext);
+
+  if (valid) prnFile = f;
+
+  const item = document.createElement('div');
+  item.className = 'file-item';
+  item.innerHTML = `
+    <span class="file-item-icon">${valid ? '📍' : '⛔'}</span>
+    <span class="file-item-name">${f.name}</span>
+    <span class="${valid ? 'file-item-ok' : 'file-item-err'}">${valid ? '✓' : 'Не PRN/CSV'}</span>
+  `;
+  listEl.appendChild(item);
+
+  valEl.className = `validation-box ${valid ? 'validation-ok' : 'validation-err'}`;
+  valEl.textContent = valid ? `✓ Файл координат принят` : `⛔ Допускаются .prn или .csv`;
+  valEl.style.display = 'block';
+
+  document.getElementById('prnZone').style.borderColor =
+    valid ? 'var(--success)' : 'var(--danger)';
+  checkUploadReady();
+}
+
+function checkUploadReady() {
+  const ok = lasFiles.length > 0 && prnFile !== null;
+  document.getElementById('btnUpload').disabled = !ok;
+}
+
+// ─── ЗАГРУЗКА НА СЕРВЕР ───────────────────────────────────────
+async function uploadFiles() {
+  const btn = document.getElementById('btnUpload');
+  btn.disabled = true;
+  btn.textContent = '⏳ Загружаю...';
+  setStatus('running', 'Загрузка файлов...');
+
+  const fd = new FormData();
+  lasFiles.forEach(f => fd.append('las_files', f));
+  fd.append('prn_file', prnFile);
+
+  try {
+    const r = await fetch('/upload', { method: 'POST', body: fd });
+    const j = await r.json();
+
+    if (j.ok) {
+      showValidation('lasValidation',
+        `✓ Загружено ${j.las_count} LAS-файлов на сервер`, 'ok');
+      uploadDone = true;
+      document.getElementById('btnRun').disabled = false;
+      setStatus('ok', 'Файлы загружены');
+      btn.textContent = `✓ Загружено (${j.las_count} LAS)`;
+    } else {
+      showValidation('lasValidation', '⛔ ' + j.error, 'err');
+      setStatus('err', 'Ошибка загрузки');
+      btn.disabled = false;
+      btn.textContent = '↑ Загрузить файлы на сервер';
+    }
+  } catch (e) {
+    showValidation('lasValidation', '⛔ Сервер недоступен: ' + e.message, 'err');
+    setStatus('err', 'Нет связи с сервером');
+    btn.disabled = false;
+    btn.textContent = '↑ Загрузить файлы на сервер';
+  }
+}
+
+function showValidation(id, msg, type) {
+  const el = document.getElementById(id);
+  el.className = `validation-box validation-${type}`;
+  el.textContent = msg;
+  el.style.display = 'block';
+}
+
+// ─── ЗАПУСК ОПТИМИЗАЦИИ ───────────────────────────────────────
+async function startOptimize() {
+  const params = {
+    s:        parseInt(document.getElementById('paramS').value)       || 12,
+    gamma:    parseFloat(document.getElementById('paramGamma').value)  || 0.35,
+    min_iter: parseInt(document.getElementById('paramMinIter').value)  || 30,
+    max_iter: 200,
+  };
+
+  // Быстрая клиентская валидация
+  // Сброс предыдущих ошибок полей
+  document.getElementById('paramGamma').style.outline = '';
+  document.getElementById('paramGamma').style.boxShadow = '';
+
+  if (params.s < 1 || params.s > 100) {
+    showValidation('lasValidation', '⛔ s должно быть от 1 до 100', 'err'); return;
+  }
+  const gammaInput = document.getElementById('paramGamma');
+  if (params.gamma <= 0 || params.gamma >= 1 || isNaN(params.gamma)) {
+    gammaInput.style.outline = '2px solid #e53935';
+    gammaInput.style.boxShadow = '0 0 0 3px rgba(229,57,53,0.18)';
+    gammaInput.focus();
+    return;
+  } else {
+    gammaInput.style.outline = '';
+    gammaInput.style.boxShadow = '';
+  }
+
+  document.getElementById('btnRun').disabled = true;
+  setStatus('running', 'Оптимизация...');
+  showResultsRunning(params);
+
+  try {
+    const r = await fetch('/optimize', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(params)
+    });
+    const j = await r.json();
+    if (!j.ok) {
+      setStatus('err', j.error);
+      document.getElementById('btnRun').disabled = false;
+      return;
+    }
+    // Polling
+    if (pollTimer) clearInterval(pollTimer);
+    pollTimer = setInterval(() => pollStatus(), 2500);
+  } catch (e) {
+    setStatus('err', 'Ошибка: ' + e.message);
+    document.getElementById('btnRun').disabled = false;
+  }
+}
+
+async function pollStatus() {
+  try {
+    const r = await fetch('/status');
+    const s = await r.json();
+    updateRunningUI(s);
+
+    if (!s.running) {
+      clearInterval(pollTimer);
+      document.getElementById('btnRun').disabled = false;
+      if (s.ready) {
+        setStatus('ok', `Готово за ${s.elapsed_s}с`);
+        const dr = await fetch('/data');
+        // Явно декодируем как UTF-8 чтобы кириллица не превратилась в кракозябры
+        const drText = await dr.text();
+        D = JSON.parse(drText);
+        prepareData(D);
+        renderAll();
+        updateResultsPanel();
+        updateRecPanel();
+      } else if (s.error) {
+        setStatus('err', 'Ошибка: ' + s.error.slice(0, 60));
+        showResultsError(s.error);
+      }
+    }
+  } catch(e) { /* молчим */ }
+}
+
+// ─── ОТОБРАЖЕНИЕ ПРОГРЕССА ────────────────────────────────────
+function showResultsRunning(params) {
+  document.getElementById('resultsPanel').innerHTML = `
+    <div style="margin-bottom:10px;">
+      <div style="font-size:12px;font-weight:600;color:var(--heading);margin-bottom:4px;">
+        ⏳ Выполняется расчёт...
+      </div>
+      <div style="font-size:11px;color:var(--muted);">
+        s=${params.s} · γ=${params.gamma}
+      </div>
+    </div>
+    <div class="progress-bar-wrap">
+      <div class="progress-bar" id="progBar" style="width:5%"></div>
+    </div>
+    <div class="log-box" id="logBox">Инициализация...</div>
+  `;
+  animateProgress();
+}
+
+let progAnim = null;
+function animateProgress() {
+  let w = 5;
+  if (progAnim) clearInterval(progAnim);
+  progAnim = setInterval(() => {
+    w = Math.min(90, w + Math.random() * 3);
+    const pb = document.getElementById('progBar');
+    if (pb) pb.style.width = w + '%';
+    else clearInterval(progAnim);
+  }, 800);
+}
+
+function updateRunningUI(s) {
+  const log = s.log || [];
+  const lb  = document.getElementById('logBox');
+  if (lb) {
+    lb.innerHTML = log.map(l => {
+      let cls = '';
+      if (l.includes('F*=') || l.includes('iter')) cls = 'log-line-iter';
+      if (l.includes('done') || l.includes('Готово') || l.includes('[done]')) cls = 'log-line-done';
+      if (l.includes('Ошибка') || l.includes('Error')) cls = 'log-line-err';
+      return `<div class="${cls}">${l}</div>`;
+    }).join('');
+    lb.scrollTop = lb.scrollHeight;
+  }
+}
+
+function showResultsError(err) {
+  document.getElementById('resultsPanel').innerHTML = `
+    <div class="validation-box validation-err" style="display:block;margin:0;">
+      ⛔ ${err}
+    </div>`;
+}
+
+// ─── ПОДГОТОВКА ДАННЫХ ────────────────────────────────────────
+function prepareData(d) {
+  if (!d.lam_max) d.lam_max = Math.max(...d.lambda_exact.filter(v => v > 0));
+  if (!d.lam_mean) d.lam_mean = d.lambda_exact.reduce((a,b) => a+b, 0) / d.lambda_exact.length;
+  if (!d.n_active) d.n_active = d.lambda_exact.filter(v => v > 0).length;
+  if (!d.lam_min) d.lam_min = Math.min(...d.lambda_exact.filter(v => v > 0));
+  d.wells     = d.exploration_wells || d.wells || [];
+  d.rec_wells = d.opt_wells || [];
+
+  STEP   = d.step;
+  NX     = d.nx;
+  NY     = d.ny;
+  ORIG_X = d.bounds[0];
+  ORIG_Y = d.bounds[2];
+  GRID_W = NX * STEP;
+  GRID_H = NY * STEP;
+
+  // Берём реальную ширину canvas-wrapper, а не фиксированные 500px
+  const wrapper = document.getElementById('canvasWrapper');
+  CW = wrapper.clientWidth || 500;
+  CH = Math.round(CW * GRID_H / GRID_W);
+
+  const canvas = document.getElementById('mainCanvas');
+  canvas.width  = CW;
+  canvas.height = CH;
+  canvas.style.width  = CW + 'px';
+  canvas.style.height = CH + 'px';
+
+  document.getElementById('mapSubtitle').textContent =
+    `${NX}×${NY} · шаг ${STEP/1000} км · ${d.n_active} блоков`;
+}
+
+// ─── ОСИ ──────────────────────────────────────────────────────
+function buildAxes() {
+  if (!D) return;  // строим оси только при наличии данных
+  const axY = document.getElementById('axisY');
+  const axX = document.getElementById('axisX');
+  axY.innerHTML = '';
+  axX.innerHTML = '';
+
+  // Реальные границы из bounds: [x0, x1, y0, y1]
+  const x0 = D.bounds[0], x1 = D.bounds[1];
+  const y0 = D.bounds[2], y1 = D.bounds[3];
+
+  const yt = Array.from({length:NTICKS}, (_,i) => {
+    const f = i/(NTICKS-1);
+    return { f, v: Math.round((y0 + f*(y1-y0))/1000) + ' км' };
+  });
+  [...yt].reverse().forEach(t => {
+    const d = document.createElement('div');
+    d.className = 'axis-label';
+    d.textContent = t.v;
+    axY.appendChild(d);
+  });
+
+  const xt = Array.from({length:NTICKS}, (_,i) => {
+    const f = i/(NTICKS-1);
+    return { f, v: Math.round((x0 + f*(x1-x0))/1000) + ' км' };
+  });
+  xt.forEach(t => {
+    const d = document.createElement('div');
+    d.className = 'axis-label';
+    d.textContent = t.v;
+    axX.appendChild(d);
+  });
+  document.getElementById('axisY').style.visibility = 'visible';
+  document.getElementById('axisX').style.visibility = 'visible';
+  // Синхронизируем ширину оси X с шириной канваса
+  const axXEl = document.getElementById('axisX');
+  axXEl.style.width = CW + 'px';
+  axXEl.style.maxWidth = CW + 'px';
+}
+
+// ─── КОНВЕРТАЦИЯ КООРДИНАТ ────────────────────────────────────
+function f2c(fx, fy) {
+  return [
+    (fx - ORIG_X) / GRID_W * CW,
+    CH - (fy - ORIG_Y) / GRID_H * CH
+  ];
+}
+
+// ─── ОТРИСОВКА ────────────────────────────────────────────────
+function draw() {
+  const canvas = document.getElementById('mainCanvas');
+  if (!D || !canvas.getContext) return;
+  const ctx = canvas.getContext('2d');
+
+  ctx.clearRect(0, 0, CW, CH);
+  ctx.fillStyle = '#f8f9fa';
+  ctx.fillRect(0, 0, CW, CH);
+
+  const cw = CW / NX, ch = CH / NY;
+
+  // λ-поле
+  for (let row = 0; row < NY; row++) {
+    for (let col = 0; col < NX; col++) {
+      const lam = D.lambda_exact[row * NX + col];
+      if (lam && lam > 0) {
+        ctx.fillStyle = lamColor(lam);
+        ctx.fillRect(col*cw, (NY-1-row)*ch, cw+.5, ch+.5);
+      }
+    }
+  }
+
+  // Тонкая сетка
+  ctx.strokeStyle = 'rgba(0,0,0,0.04)';
+  ctx.lineWidth = .3;
+  for (let i=0; i<=NX; i++) {
+    ctx.beginPath(); ctx.moveTo(i*cw,0); ctx.lineTo(i*cw,CH); ctx.stroke();
+  }
+  for (let i=0; i<=NY; i++) {
+    ctx.beginPath(); ctx.moveTo(0,i*ch); ctx.lineTo(CW,i*ch); ctx.stroke();
+  }
+
+  // Линии осей
+  ctx.strokeStyle = 'rgba(29,78,216,0.12)';
+  ctx.lineWidth = .6;
+  ctx.setLineDash([3,5]);
+  const xt = Array.from({length:NTICKS},(_,i)=>i/(NTICKS-1));
+  xt.forEach(f => {
+    ctx.beginPath(); ctx.moveTo(f*CW,0); ctx.lineTo(f*CW,CH); ctx.stroke();
+  });
+  xt.forEach(f => {
+    ctx.beginPath(); ctx.moveTo(0,(1-f)*CH); ctx.lineTo(CW,(1-f)*CH); ctx.stroke();
+  });
+  ctx.setLineDash([]);
+
+
+  // Рекомендуемые скважины
+  if (showRec && D.rec_wells) {
+    D.rec_wells.forEach((w,i) => {
+      const [cx,cy] = f2c(w.x, w.y);
+      const hl = i === hlRec;
+      const r = hl ? 11 : 8;
+      const grad = ctx.createRadialGradient(cx,cy,0,cx,cy,r*3);
+      grad.addColorStop(0, 'rgba(124,58,237,.35)');
+      grad.addColorStop(1, 'rgba(124,58,237,0)');
+      ctx.beginPath(); ctx.arc(cx,cy,r*3,0,Math.PI*2);
+      ctx.fillStyle = grad; ctx.fill();
+      drawStar(ctx, cx, cy, 5, r, r*.4, '#7c3aed', hl?'#fff':'#a78bfa', hl?2:1);
+      if (showLabels) {
+        ctx.font = `bold 8px 'Segoe UI', sans-serif`;
+        ctx.fillStyle = '#fff';
+        ctx.shadowColor = '#000'; ctx.shadowBlur = 3;
+        ctx.fillText(`#${i+1}`, cx+r+2, cy-2);
+        ctx.shadowBlur = 0;
+      }
+    });
+  }
+
+  // Разведочные скважины
+  if (D.wells) {
+    D.wells.forEach(w => {
+      const [cx,cy] = f2c(w.x, w.y);
+      const fc = wellColor(w.so);
+      ctx.beginPath(); ctx.arc(cx,cy,7,0,Math.PI*2);
+      ctx.fillStyle = fc+'30'; ctx.fill();
+      ctx.beginPath(); ctx.arc(cx,cy,4,0,Math.PI*2);
+      ctx.fillStyle = fc; ctx.fill();
+      ctx.strokeStyle='#fff'; ctx.lineWidth=.8; ctx.stroke();
+      if (showLabels) {
+        ctx.font = "bold 7px 'Segoe UI', sans-serif";
+        ctx.fillStyle = '#1a202c';
+        ctx.shadowColor = '#fff'; ctx.shadowBlur = 2;
+        ctx.fillText(w.n, cx+5, cy-3);
+        ctx.shadowBlur = 0;
+      }
+    });
+  }
+}
+
+function drawStar(ctx,cx,cy,spikes,oR,iR,fill,stroke,lw) {
+  let rot = Math.PI/2*3, step = Math.PI/spikes;
+  ctx.beginPath(); ctx.moveTo(cx, cy-oR);
+  for (let i=0;i<spikes;i++) {
+    ctx.lineTo(cx+Math.cos(rot)*oR, cy+Math.sin(rot)*oR); rot+=step;
+    ctx.lineTo(cx+Math.cos(rot)*iR, cy+Math.sin(rot)*iR); rot+=step;
+  }
+  ctx.closePath();
+  ctx.fillStyle=fill; ctx.fill();
+  ctx.strokeStyle=stroke; ctx.lineWidth=lw; ctx.stroke();
+}
+
+// ─── СОБЫТИЯ МЫШИ ────────────────────────────────────────────
+function initMouseEvents() {
+  const canvas = document.getElementById('mainCanvas');
+
+  canvas.addEventListener('mousemove', e => {
+    if (!D) return;
+    const rect   = canvas.getBoundingClientRect();
+    const scaleX = CW / rect.width;
+    const scaleY = CH / rect.height;
+    const mx = (e.clientX - rect.left) * scaleX;
+    const my = (e.clientY - rect.top)  * scaleY;
+
+    // Рекомендуемые скважины
+    if (showRec && D.rec_wells) {
+      for (let i=0; i<D.rec_wells.length; i++) {
+        const w = D.rec_wells[i];
+        const [wx,wy] = f2c(w.x, w.y);
+        if (Math.hypot(mx-wx, my-wy) < 12) {
+          showHoverRec(w, i);
+          canvas.style.cursor = 'pointer';
+          if (hlRec !== i) { hlRec = i; draw(); }
+          highlightRecItem(i);
+          return;
+        }
+      }
+    }
+
+    // Разведочные скважины
+    if (D.wells) {
+      for (const w of D.wells) {
+        const [wx,wy] = f2c(w.x, w.y);
+        if (Math.hypot(mx-wx, my-wy) < 8) {
+          showHoverWell(w);
+          canvas.style.cursor = 'pointer';
+          if (hlRec !== -1) { hlRec = -1; draw(); }
+          highlightRecItem(-1);
+          return;
+        }
+      }
+    }
+
+    // Блок λ
+    const cw = CW/NX, ch = CH/NY;
+    const col = Math.floor(mx/cw);
+    const row = NY-1-Math.floor(my/ch);
+    if (col>=0&&col<NX&&row>=0&&row<NY) {
+      const lam = D.lambda_exact[row*NX+col];
+      if (lam && lam > 0) {
+        showHoverCell(lam, col, row);
+        canvas.style.cursor = 'crosshair';
+        if (hlRec !== -1) { hlRec=-1; draw(); }
+        highlightRecItem(-1);
+        return;
+      }
+    }
+
+    resetHover();
+    canvas.style.cursor = 'crosshair';
+    if (hlRec !== -1) { hlRec=-1; draw(); }
+    highlightRecItem(-1);
+  });
+
+  canvas.addEventListener('mouseleave', () => {
+    resetHover(); hlRec=-1; draw(); highlightRecItem(-1);
+  });
+}
+
+function showHoverRec(w, idx) {
+  document.getElementById('hoverPanel').innerHTML = `
+    <div class="well-name-badge" style="background:#f5f3ff;color:#7c3aed;">
+      ★ Рекомендуемая скв. #${idx+1}
+    </div>
+    <div class="lambda-big" style="background:${lamColor(w.lam)}18;color:${lamColor(w.lam)}">
+      λ = ${w.lam.toFixed(4)}
+    </div>
+    <div class="info-row"><span class="info-label">X</span><span class="info-value">${(w.x/1000).toFixed(2)} км</span></div>
+    <div class="info-row"><span class="info-label">Y</span><span class="info-value">${(w.y/1000).toFixed(2)} км</span></div>
+    <div class="info-row"><span class="info-label">Блоков в зоне</span><span class="info-value">${w.zone_blocks}</span></div>
+    <div class="info-row"><span class="info-label">λ̄ зоны</span><span class="info-value">${w.zone_lam_mean.toFixed(4)}</span></div>
+    <div class="info-row"><span class="info-label">Σλ зоны</span><span class="info-value">${w.zone_lam_sum.toFixed(2)}</span></div>
+  `;
+}
+
+function showHoverWell(w) {
+  const fc = wellColor(w.so);
+  document.getElementById('hoverPanel').innerHTML = `
+    <div class="well-name-badge" style="background:${fc}20;color:${fc};">
+      🛢 ${w.n}
+    </div>
+    <div class="info-row"><span class="info-label">X / Y</span><span class="info-value">${(w.x/1000).toFixed(2)} / ${(w.y/1000).toFixed(2)} км</span></div>
+    <div class="info-row"><span class="info-label">Пористость φ</span><span class="info-value">${(w.phie*100).toFixed(1)} %</span></div>
+    <div class="info-row"><span class="info-label">Нефтенасыщ. SO</span><span class="info-value">${(w.so*100).toFixed(1)} %</span></div>
+    <div class="info-row"><span class="info-label">GR</span><span class="info-value">${w.gr.toFixed(1)} gAPI</span></div>
+    <div class="info-row"><span class="info-label">RHOB</span><span class="info-value">${w.rhob.toFixed(3)} г/см³</span></div>
+    <div class="info-row"><span class="info-label">Глубина</span><span class="info-value">${w.depth_top}–${w.depth_bot} ft</span></div>
+    <div class="info-row"><span class="info-label">λ продуктивность</span>
+      <span class="info-value" style="color:${lamColor(w.lam)};font-weight:800;">${w.lam.toFixed(4)}</span>
+    </div>
+  `;
+}
+
+function showHoverCell(lam, col, row) {
+  const pct = D ? ((lam/D.lam_max)*100).toFixed(1) : '—';
+  const cx  = ORIG_X + (col+.5)*STEP;
+  const cy  = ORIG_Y + (row+.5)*STEP;
+  document.getElementById('hoverPanel').innerHTML = `
+    <div class="lambda-big" style="background:${lamColor(lam)}18;color:${lamColor(lam)}">
+      λ = ${lam.toFixed(4)}
+    </div>
+    <div class="info-row"><span class="info-label">X</span><span class="info-value">${(cx/1000).toFixed(2)} км</span></div>
+    <div class="info-row"><span class="info-label">Y</span><span class="info-value">${(cy/1000).toFixed(2)} км</span></div>
+    <div class="info-row"><span class="info-label">Ячейка (col, row)</span><span class="info-value">(${col}, ${row})</span></div>
+    <div class="info-row"><span class="info-label">Доля от λmax</span><span class="info-value">${pct} %</span></div>
+  `;
+}
+
+function resetHover() {
+  document.getElementById('hoverPanel').innerHTML =
+    '<div class="no-hover">Наведите курсор на карту</div>';
+}
+
+// ─── ПРАВАЯ ПАНЕЛЬ: РЕЗУЛЬТАТЫ ────────────────────────────────
+function updateResultsPanel() {
+  if (!D) return;
+  if (progAnim) { clearInterval(progAnim); progAnim = null; }
+
+  // pos: позиция F* в коридоре [y_min_lp, y_max], 0% = оптимум, 100% = наихудшее
+  const _range = D.y_max - D.y_min_lp;
+  const pos = (D.y_min_lp != null && D.y_max != null && _range > 0.001)
+    ? Math.max(0, Math.min(100, (D.F_star - D.y_min_lp) / _range * 100)).toFixed(1)
+    : null;
+  const markerPct = pos != null ? Math.min(100, Math.max(0, parseFloat(pos))) : null;
+
+  document.getElementById('resultsPanel').innerHTML = `
+    <div class="stat-grid">
+      <div class="stat-card">
+        <div class="stat-card-val">${D.F_star ? D.F_star.toFixed(2) : '—'}</div>
+        <div class="stat-card-lbl">F* (целевая ф-я)</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-card-val">${D.iterations || '—'}</div>
+        <div class="stat-card-lbl">Итераций ПКОВ</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-card-val">${D.s || '—'}</div>
+        <div class="stat-card-lbl">Скважин</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-card-val" id="statGamma">—</div>
+        <div class="stat-card-lbl">Параметр gamma</div>
+      </div>
+      <div class="stat-card stat-card-wide">
+        <div class="stat-card-val" style="font-size:14px;font-family:var(--font-head);" id="statStopReason">—</div>
+        <div class="stat-card-lbl">Критерий остановки</div>
+      </div>
+    </div>
+
+    ${D.y_min_lp != null ? `
+    <p class="section-label">Коридор оптимальности</p>
+    <div class="info-row">
+      <span class="info-label">y_min (LP)</span>
+      <span class="info-value">${D.y_min_lp.toFixed(2)}</span>
+    </div>
+    <div class="info-row">
+      <span class="info-label">F* (найдено)</span>
+      <span class="info-value" style="color:var(--accent);font-weight:800;">${D.F_star.toFixed(2)}</span>
+    </div>
+    <div class="info-row">
+      <span class="info-label">y_max</span>
+      <span class="info-value">${D.y_max.toFixed(2)}</span>
+    </div>
+    <div class="info-row">
+      <span class="info-label">Позиция в коридоре</span>
+      <span class="info-value" style="color:var(--success);font-weight:800;">${pos}%</span>
+    </div>
+    <div class="corridor-bar">
+      <div class="corridor-marker" style="left:${markerPct}%;"></div>
+    </div>
+    <div class="corridor-labels">
+      <span>${D.y_min_lp.toFixed(0)}</span><span>${D.y_max.toFixed(0)}</span>
+    </div>
+    ` : ''}
+
+    <div class="section-gap"></div>
+    <p class="section-label">Залежь</p>
+    <div class="info-row"><span class="info-label">Сетка</span><span class="info-value">${NX}×${NY}</span></div>
+    <div class="info-row"><span class="info-label">Активных блоков</span><span class="info-value">${D.n_active}</span></div>
+    <div class="info-row"><span class="info-label">λ̄ среднее</span><span class="info-value">${D.lam_mean.toFixed(4)}</span></div>
+    <div class="info-row"><span class="info-label">λmax</span><span class="info-value">${D.lam_max.toFixed(4)}</span></div>
+    <div class="info-row"><span class="info-label">Разведочных скв.</span><span class="info-value">${D.wells.length}</span></div>
+
+    ${D.well_distances ? `
+    <div class="section-gap"></div>
+    <p class="section-label">Расстояния между скважинами</p>
+    <div class="info-row"><span class="info-label">Минимум</span><span class="info-value">${(D.well_distances.min_distance/1000).toFixed(1)} км</span></div>
+    <div class="info-row"><span class="info-label">Среднее</span><span class="info-value">${(D.well_distances.mean_distance/1000).toFixed(1)} км</span></div>
+    <div class="info-row"><span class="info-label">Медиана</span><span class="info-value">${(D.well_distances.median_distance/1000).toFixed(1)} км</span></div>
+    ` : ''}
+  `;
+  // textContent для кириллических полей — надёжнее чем шаблонные строки
+  const stopEl = document.getElementById('statStopReason');
+  if (stopEl) stopEl.textContent = D.stop_reason || '—';
+  const gamEl = document.getElementById('statGamma');
+  if (gamEl) gamEl.textContent = D.gamma != null ? String(D.gamma) : '—';
+}
+
+function updateRecPanel() {
+  if (!D || !D.rec_wells) return;
+  const rp = document.getElementById('recPanel');
+  rp.innerHTML = `
+    <p style="font-size:11px;color:var(--muted);margin-bottom:8px;">
+      ${D.rec_wells.length} скважин (сортировка по λ)
+    </p>
+    <div class="rec-list" id="recList">
+    ${D.rec_wells.map((w,i) => `
+      <div class="rec-item" id="ri_${i}"
+           onmouseenter="hlRec=${i};draw();highlightRecItem(${i})"
+           onmouseleave="hlRec=-1;draw();highlightRecItem(-1)">
+        <div class="rec-item-top">
+          <span class="rec-rank">★ #${i+1}</span>
+          <span class="rec-lam" style="color:${lamColor(w.lam)}">${w.lam.toFixed(4)}</span>
+        </div>
+        <div class="rec-coords">X: ${(w.x/1000).toFixed(1)} км · Y: ${(w.y/1000).toFixed(1)} км</div>
+        <div class="rec-zone">Зона: ${w.zone_blocks} бл. · λ̄=${w.zone_lam_mean.toFixed(3)}</div>
+      </div>
+    `).join('')}
+    </div>
+  `;
+}
+
+function highlightRecItem(idx) {
+  document.querySelectorAll('[id^="ri_"]').forEach((el, j) => {
+    el.classList.toggle('active', j === idx);
+  });
+}
+
+// ─── ПОЛНАЯ ПЕРЕРИСОВКА ───────────────────────────────────────
+function renderAll() {
+  buildAxes();
+  draw();
+  initMouseEvents();
+}
+
+// ─── ЧЕКБОКСЫ ────────────────────────────────────────────────
+document.getElementById('cbLabels').addEventListener('change', e => { showLabels = e.target.checked; draw(); });
+document.getElementById('cbRec').addEventListener('change',    e => { showRec    = e.target.checked; draw(); });
+
+// ─── DRAG & DROP ─────────────────────────────────────────────
+['lasZone','prnZone'].forEach(id => {
+  const el = document.getElementById(id);
+  el.addEventListener('dragover',  e => { e.preventDefault(); el.classList.add('drag-over'); });
+  el.addEventListener('dragleave', ()  => el.classList.remove('drag-over'));
+  el.addEventListener('drop', e => {
+    e.preventDefault(); el.classList.remove('drag-over');
+    const files = e.dataTransfer.files;
+    if (id === 'lasZone') { document.getElementById('lasInput').files = files; handleLasSelect(files); }
+    else                  { document.getElementById('prnInput').files = files; handlePrnSelect(files); }
+  });
+});
+
+// ─── НАЧАЛЬНАЯ ЗАГРУЗКА ───────────────────────────────────────
+(async () => {
+  try {
+    const r = await fetch('/data');
+    if (r.ok) {
+      const rText = await r.text();
+      const j = JSON.parse(rText);
+      if (!j.error) {
+        D = j;
+        prepareData(D);
+        renderAll();
+        updateResultsPanel();
+        updateRecPanel();
+        setStatus('ok', 'Данные загружены');
+        document.getElementById('btnRun').disabled = false;
+      }
+    }
+  } catch(e) { /* нет данных — ждём загрузки */ }
+})();
+
+// Перерисовка при изменении размера окна
+window.addEventListener('resize', () => {
+  if (!D) return;
+  const wrapper = document.getElementById('canvasWrapper');
+  const newCW = wrapper.clientWidth || 500;
+  if (Math.abs(newCW - CW) < 2) return; // без изменений
+  CW = newCW;
+  CH = Math.round(CW * GRID_H / GRID_W);
+  const canvas = document.getElementById('mainCanvas');
+  canvas.width  = CW;
+  canvas.height = CH;
+  canvas.style.width  = CW + 'px';
+  canvas.style.height = CH + 'px';
+  buildAxes();
+  draw();
+});
+</script>
+</body>
+</html>
